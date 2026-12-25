@@ -1,5 +1,7 @@
 'use strict';
 const AGENT_ID='agent_7901m5zew3zkegbvze1mbd6zjvcm';
+// Route only the private iCards browser demo to its published test branch.
+const BRANCH_ID='agtbrch_3801man81ed8fpb94hv8ryxcmj5n';
 module.exports=async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -7,19 +9,20 @@ module.exports=async function handler(req,res){
   let body=req.body||{};if(typeof body==='string'){try{body=JSON.parse(body)}catch(_){body={}}}
   if(body.accessCode!=='2027')return res.status(403).json({error:'Access code is required.'});
   const apiKey=process.env.ELEVENLABS_API_KEY;
-  if(!apiKey){
-    // Public-agent path only. ElevenLabs itself rejects the connection if this agent requires auth.
-    return res.status(200).json({agentId:AGENT_ID});
-  }
   try{
-    const url='https://api.elevenlabs.io/v1/convai/conversation/token?agent_id='+encodeURIComponent(AGENT_ID);
-    const upstream=await fetch(url,{headers:{'xi-api-key':apiKey},signal:AbortSignal.timeout(12000)});
+    // Use an explicit branch token even for the public agent. The agentId-only
+    // browser flow uses default routing, which can reach a different version.
+    const url=new URL('https://api.elevenlabs.io/v1/convai/conversation/token');
+    url.searchParams.set('agent_id',AGENT_ID);
+    url.searchParams.set('branch_id',BRANCH_ID);
+    const headers=apiKey?{'xi-api-key':apiKey}:{};
+    const upstream=await fetch(url,{headers,signal:AbortSignal.timeout(12000)});
     if(!upstream.ok){
       console.error('ElevenLabs token request returned status',upstream.status);
       return res.status(502).json({error:'Unable to connect to Fahad at the moment.'});
     }
     const json=await upstream.json();
-    if(!json.token) return res.status(502).json({error:'Could not initialize the conversation.'});
+    if(typeof json.token!=='string' || !json.token) return res.status(502).json({error:'Could not initialize the conversation.'});
     return res.status(200).json({conversationToken:json.token});
   }catch(e){
     console.error('ElevenLabs connection error',e?.message||e);
