@@ -299,7 +299,7 @@ async function openBrowserCall(){
       method:'POST',
       headers:{'Content-Type':'application/json'},
       credentials:'same-origin',
-      body:JSON.stringify({accessCode:ACCESS})
+      body:JSON.stringify({accessCode:ACCESS,language:new URLSearchParams(window.location.search).get('lang')==='ar'?'ar':undefined})
     });
     const payload=await response.json().catch(()=>({}));
     if(!response.ok || (!payload.conversationToken && !payload.agentId)){
