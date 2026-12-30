@@ -276,6 +276,12 @@ async function disconnectVoice(){
   voiceOverlay.hidden=true;
   if(active){try{await active.endSession()}catch(_){}}
 }
+const kuwaitiTest=new URLSearchParams(location.search).get('lang')==='ar';
+const expectedRelease='agtvrsn_3301mb3v321fe3hr770206gqkc07';
+if(kuwaitiTest){
+  document.getElementById('callBtn').textContent='☎  كلّم فهد بالكويتي';
+  document.querySelector('.voice-dialog h2').textContent='فهد • تجربة الكويتي';
+}
 async function openBrowserCall(){
   if(voiceBusy || voiceSession)return;
   voiceCancelled=false;
@@ -299,30 +305,45 @@ async function openBrowserCall(){
       method:'POST',
       headers:{'Content-Type':'application/json'},
       credentials:'same-origin',
-      body:JSON.stringify({accessCode:ACCESS,language:new URLSearchParams(window.location.search).get('lang')==='ar'?'ar':undefined})
+      body:JSON.stringify({accessCode:ACCESS,language:kuwaitiTest?'ar':undefined})
     });
     const payload=await response.json().catch(()=>({}));
     if(!response.ok || (!payload.conversationToken && !payload.agentId)){
       throw new Error(payload.error || 'The live demo is temporarily unavailable.');
     }
     if(voiceCancelled)return;
+    if(kuwaitiTest && (!payload.conversationToken || payload.versionId!==expectedRelease))
+      throw new Error('Kuwaiti test version unavailable. Refresh before calling.');
     const {Conversation}=await import('https://esm.sh/@elevenlabs/client@1.33.0?bundle');
     if(voiceCancelled)return;
     // Public ElevenLabs agents use an agent ID. Private agents use a server-issued WebRTC token.
-    voiceSession=await Conversation.startSession({
+    let mismatch=false, checked=false, thisSession;
+    const warnMismatch=()=>setVoiceStatus('Unexpected greeting. Kuwaiti test stopped. Please report this call.',true);
+    thisSession=await Conversation.startSession({
+      ...(kuwaitiTest?{onMessage:({source,message})=>{
+        if(source!=='ai'||checked||!message?.trim())return;
+        checked=true;
+        const greeting=message.normalize('NFKD').replace(/[\u0640\u064B-\u065F\s،.!…]/g,'');
+        if(!greeting.includes('حياكمبايكاردزمعاكمفهد')){
+          mismatch=true;
+          if(thisSession && voiceSession===thisSession){thisSession.endSession().catch(()=>{});warnMismatch();}
+        }
+      }}:{}),
       ...(payload.conversationToken?{conversationToken:payload.conversationToken}:{agentId:payload.agentId}),
       connectionType:'webrtc',
       onConnect:()=>setVoiceStatus('Connected — you can speak to Fahad now.'),
       onAgentToolRequest:event=>typing?.start(event),
       onAgentToolResponse:event=>typing?.finish(event),
       onInterruption:()=>typing?.stop(),
-      onDisconnect:()=>{typing?.close();voiceSession=null;voiceMute.disabled=true;if(!voiceOverlay.hidden)setVoiceStatus('Call ended.');},
-      onModeChange:({mode})=>{
+      onDisconnect:()=>{typing?.close();voiceSession=null;voiceMute.disabled=true;if(!voiceOverlay.hidden){if(mismatch)warnMismatch();else setVoiceStatus('Call ended.');}},
+      onModeChange:({mode})=>{if(mismatch)return;
         typing?.mode(mode);
         setVoiceStatus(mode==='speaking'?'Fahad is speaking…':'Listening — go ahead and speak.');
       },
       onError:()=>{typing?.stop();setVoiceStatus('There was a problem with the connection. Please end the call and try again.',true)}
     });
+    voiceSession=thisSession;
+    if(mismatch){await thisSession.endSession().catch(()=>{});warnMismatch();return;}
     if(voiceCancelled){await disconnectVoice();return;}
     voiceMute.disabled=false;
   }catch(error){
@@ -331,7 +352,7 @@ async function openBrowserCall(){
   }finally{voiceBusy=false;}
 }
 document.getElementById('callBtn').onclick=()=>{
-  if(!watched&&!reminderSeen()){reminder.classList.add('show');markReminderSeen();return}
+  if(!kuwaitiTest&&!watched&&!reminderSeen()){reminder.classList.add('show');markReminderSeen();return}
   openBrowserCall();
 };
 document.getElementById('voiceEnd').onclick=disconnectVoice;
