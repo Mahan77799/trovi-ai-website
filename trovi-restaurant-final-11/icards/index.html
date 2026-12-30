@@ -193,12 +193,82 @@ let voiceSession=null;
 let voiceBusy=false;
 let voiceCancelled=false;
 let voiceMuted=false;
+// A few soft key taps on the caller's speaker, only while inventory is being checked.
+// Create the audio context on the call gesture (mobile Safari). Audio is optional.
+let lookupAudio;
+function createLookupAudio(){
+  let ctx;
+  const pending=new Set();
+  let timer, nextStroke, active, speaking=false;
+  try{
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    if(!Audio)return;
+    ctx=new Audio();
+    if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+  }catch(_){return}
+
+  function stop(){
+    pending.clear();
+    clearTimeout(timer);
+    clearTimeout(nextStroke);
+    if(active){
+      try{active.stop()}catch(_){}
+      active=null;
+    }
+  }
+  function close(){
+    stop();
+    if(ctx.state!=='closed')ctx.close().catch(()=>{});
+  }
+  function tap(){
+    if(!pending.size||speaking||document.hidden||ctx.state!=='running')return;
+    try{
+      // Two short, damped impacts for key down and release. Vary pitch and rhythm.
+      const rate=ctx.sampleRate;
+      const buffer=ctx.createBuffer(1,Math.ceil(rate*.096),rate);
+      const data=buffer.getChannelData(0);
+      const pitch=.88+.25*Math.random(), level=.018+.009*Math.random();
+      function impact(start,frequency,volume){
+        let soft=0;
+        for(let i=0;i<rate*.037;i++){
+          const s=i/rate, phase=2*Math.PI*frequency*s;
+          soft+=.4*(Math.random()*2-1-soft);
+          data[start+i]+=volume*(1-Math.exp(-s*4200))*Math.exp(-s*154)*
+            (.44*Math.sin(phase)+.2*Math.sin(phase*2.37)+.16*Math.sin(phase*5.23)+soft);
+        }
+      }
+      impact(0,510*pitch,level);
+      impact(Math.floor(rate*(.04+.017*Math.random())),830*pitch,level*.51);
+      active=ctx.createBufferSource();
+      active.buffer=buffer;
+      active.connect(ctx.destination);
+      active.start();
+      nextStroke=setTimeout(tap,105+Math.random()*86+(Math.random()<.2?135:0));
+    }catch(_){stop()}
+  }
+  return {
+    start({tool_name,tool_call_id}){
+      if(tool_name!=='check_inventory'||!tool_call_id||pending.has(tool_call_id)||ctx.state!=='running'||document.hidden||speaking)return;
+      pending.add(tool_call_id);
+      if(pending.size===1){
+        nextStroke=setTimeout(tap,110);
+        timer=setTimeout(stop,2400); // Bound the effect if a result event is lost.
+      }
+    },
+    finish({tool_call_id}){if(pending.delete(tool_call_id)&&!pending.size)stop()},
+    mode(mode){speaking=mode==='speaking';if(speaking)stop()},
+    stop,close
+  };
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)lookupAudio?.stop()});
 function setVoiceStatus(message,isError=false){
   voiceStatus.textContent=message;
   voiceStatus.classList.toggle('error',isError);
 }
 async function disconnectVoice(){
   voiceCancelled=true;
+  lookupAudio?.close();
+  lookupAudio=null;
   const active=voiceSession;
   voiceSession=null;
   voiceBusy=false;
@@ -209,6 +279,8 @@ async function disconnectVoice(){
 async function openBrowserCall(){
   if(voiceBusy || voiceSession)return;
   voiceCancelled=false;
+  const typing=createLookupAudio();
+  lookupAudio=typing;
   voiceBusy=true;
   voiceOverlay.hidden=false;
   voiceMute.disabled=true;
@@ -241,13 +313,20 @@ async function openBrowserCall(){
       ...(payload.conversationToken?{conversationToken:payload.conversationToken}:{agentId:payload.agentId}),
       connectionType:'webrtc',
       onConnect:()=>setVoiceStatus('Connected — you can speak to Fahad now.'),
-      onDisconnect:()=>{voiceSession=null;voiceMute.disabled=true;if(!voiceOverlay.hidden)setVoiceStatus('Call ended.');},
-      onModeChange:({mode})=>setVoiceStatus(mode==='speaking'?'Fahad is speaking…':'Listening — go ahead and speak.'),
-      onError:()=>setVoiceStatus('There was a problem with the connection. Please end the call and try again.',true)
+      onAgentToolRequest:event=>typing?.start(event),
+      onAgentToolResponse:event=>typing?.finish(event),
+      onInterruption:()=>typing?.stop(),
+      onDisconnect:()=>{typing?.close();voiceSession=null;voiceMute.disabled=true;if(!voiceOverlay.hidden)setVoiceStatus('Call ended.');},
+      onModeChange:({mode})=>{
+        typing?.mode(mode);
+        setVoiceStatus(mode==='speaking'?'Fahad is speaking…':'Listening — go ahead and speak.');
+      },
+      onError:()=>{typing?.stop();setVoiceStatus('There was a problem with the connection. Please end the call and try again.',true)}
     });
     if(voiceCancelled){await disconnectVoice();return;}
     voiceMute.disabled=false;
   }catch(error){
+    typing?.close();
     if(!voiceCancelled){setVoiceStatus(error?.name==='NotAllowedError'?'Microphone permission was denied. Enable microphone access in your browser and try again.':(error?.message||'Unable to connect to Fahad.'),true);}
   }finally{voiceBusy=false;}
 }
@@ -263,7 +342,7 @@ voiceMute.onclick=()=>{
  try{voiceSession.setMicMuted(voiceMuted)}catch(_){}
  voiceMute.textContent=voiceMuted?'Unmute':'Mute';
 };
-window.addEventListener('pagehide',()=>{if(voiceSession)voiceSession.endSession().catch(()=>{})});
+window.addEventListener('pagehide',()=>{lookupAudio?.close();if(voiceSession)voiceSession.endSession().catch(()=>{})});
 
 
 
