@@ -2,7 +2,7 @@
 const AGENT_ID='agent_7901m5zew3zkegbvze1mbd6zjvcm';
 // Route only the private iCards browser demo to its published test branch.
 const BRANCH_ID='agtbrch_1801mb2rdsmjfjh9cznn3e8m0d71';
-const KUWAITI_VERSION='agtvrsn_3301mb3v321fe3hr770206gqkc07';
+const KUWAITI_VERSION='agtvrsn_1501mb4gqv69e72tvh512cpyfc6n';
 module.exports=async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
