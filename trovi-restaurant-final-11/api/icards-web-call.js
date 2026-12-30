@@ -1,7 +1,7 @@
 'use strict';
 const AGENT_ID='agent_7901m5zew3zkegbvze1mbd6zjvcm';
 // Route only the private iCards browser demo to its published test branch.
-const BRANCH_ID='agtbrch_3801man81ed8fpb94hv8ryxcmj5n';
+const BRANCH_ID='agtbrch_1801mb2rdsmjfjh9cznn3e8m0d71';
 module.exports=async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
