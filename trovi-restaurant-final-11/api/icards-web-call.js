@@ -2,7 +2,7 @@
 const AGENT_ID='agent_7901m5zew3zkegbvze1mbd6zjvcm';
 // Route only the private iCards browser demo to its published test branch.
 const BRANCH_ID='agtbrch_1801mb2rdsmjfjh9cznn3e8m0d71';
-const KUWAITI_BRANCH_ID='agtbrch_4601mb3ss3e7eees1bnzagr6efcs';
+const KUWAITI_VERSION='agtvrsn_3301mb3v321fe3hr770206gqkc07';
 module.exports=async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -15,7 +15,9 @@ module.exports=async function handler(req,res){
     // browser flow uses default routing, which can reach a different version.
     const url=new URL('https://api.elevenlabs.io/v1/convai/conversation/token');
     url.searchParams.set('agent_id',AGENT_ID);
-    url.searchParams.set('branch_id',body?.language==='ar'?KUWAITI_BRANCH_ID:BRANCH_ID);
+    const arabic=body.language==='ar';
+    if(arabic) url.searchParams.set('version_id',KUWAITI_VERSION);
+    else url.searchParams.set('branch_id',BRANCH_ID);
     const headers=apiKey?{'xi-api-key':apiKey}:{};
     const upstream=await fetch(url,{headers,signal:AbortSignal.timeout(12000)});
     if(!upstream.ok){
@@ -24,7 +26,7 @@ module.exports=async function handler(req,res){
     }
     const json=await upstream.json();
     if(typeof json.token!=='string' || !json.token) return res.status(502).json({error:'Could not initialize the conversation.'});
-    return res.status(200).json({conversationToken:json.token});
+    return res.status(200).json({conversationToken:json.token,...(arabic?{versionId:KUWAITI_VERSION}:{})});
   }catch(e){
     console.error('ElevenLabs connection error',e?.message||e);
     return res.status(502).json({error:'Unable to reach the conversation service.'});
