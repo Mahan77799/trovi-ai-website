@@ -1,8 +1,7 @@
 'use strict';
 const AGENT_ID='agent_7901m5zew3zkegbvze1mbd6zjvcm';
-// Route only the private iCards browser demo to its published test branch.
-const BRANCH_ID='agtbrch_1801mb2rdsmjfjh9cznn3e8m0d71';
-const KUWAITI_VERSION='agtvrsn_1501mb4gqv69e72tvh512cpyfc6n';
+// Keep both languages on the same published iCards tester release.
+const FAHAD_VERSION='agtvrsn_8301mb58804qfhpaexed2rcqewf5';
 module.exports=async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -11,13 +10,10 @@ module.exports=async function handler(req,res){
   if(body.accessCode!=='2027')return res.status(403).json({error:'Access code is required.'});
   const apiKey=process.env.ELEVENLABS_API_KEY;
   try{
-    // Use an explicit branch token even for the public agent. The agentId-only
-    // browser flow uses default routing, which can reach a different version.
+    // Pin browser calls to this version independently of default phone routing.
     const url=new URL('https://api.elevenlabs.io/v1/convai/conversation/token');
     url.searchParams.set('agent_id',AGENT_ID);
-    const arabic=body.language==='ar';
-    if(arabic) url.searchParams.set('version_id',KUWAITI_VERSION);
-    else url.searchParams.set('branch_id',BRANCH_ID);
+    url.searchParams.set('version_id',FAHAD_VERSION);
     const headers=apiKey?{'xi-api-key':apiKey}:{};
     const upstream=await fetch(url,{headers,signal:AbortSignal.timeout(12000)});
     if(!upstream.ok){
@@ -26,7 +22,7 @@ module.exports=async function handler(req,res){
     }
     const json=await upstream.json();
     if(typeof json.token!=='string' || !json.token) return res.status(502).json({error:'Could not initialize the conversation.'});
-    return res.status(200).json({conversationToken:json.token,...(arabic?{versionId:KUWAITI_VERSION}:{})});
+    return res.status(200).json({conversationToken:json.token,versionId:FAHAD_VERSION});
   }catch(e){
     console.error('ElevenLabs connection error',e?.message||e);
     return res.status(502).json({error:'Unable to reach the conversation service.'});

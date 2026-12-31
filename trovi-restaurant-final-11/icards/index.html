@@ -277,7 +277,7 @@ async function disconnectVoice(){
   if(active){try{await active.endSession()}catch(_){}}
 }
 const kuwaitiTest=new URLSearchParams(location.search).get('lang')==='ar';
-const expectedRelease='agtvrsn_1501mb4gqv69e72tvh512cpyfc6n';
+const expectedRelease='agtvrsn_8301mb58804qfhpaexed2rcqewf5';
 if(kuwaitiTest){
   document.getElementById('callBtn').textContent='☎  كلّم فهد بالكويتي';
   document.querySelector('.voice-dialog h2').textContent='فهد • تجربة الكويتي';
@@ -305,18 +305,18 @@ async function openBrowserCall(){
       method:'POST',
       headers:{'Content-Type':'application/json'},
       credentials:'same-origin',
-      body:JSON.stringify({accessCode:ACCESS,language:kuwaitiTest?'ar':undefined})
+      body:JSON.stringify({accessCode:ACCESS,language:kuwaitiTest?'ar':'en'})
     });
     const payload=await response.json().catch(()=>({}));
-    if(!response.ok || (!payload.conversationToken && !payload.agentId)){
+    if(!response.ok || !payload.conversationToken){
       throw new Error(payload.error || 'The live demo is temporarily unavailable.');
     }
     if(voiceCancelled)return;
-    if(kuwaitiTest && (!payload.conversationToken || payload.versionId!==expectedRelease))
-      throw new Error('Kuwaiti test version unavailable. Refresh before calling.');
+    if(payload.versionId!==expectedRelease)
+      throw new Error('Fahad has been updated. Refresh before calling.');
     const {Conversation}=await import('https://esm.sh/@elevenlabs/client@1.33.0?bundle');
     if(voiceCancelled)return;
-    // Public ElevenLabs agents use an agent ID. Private agents use a server-issued WebRTC token.
+    // Use only the pinned token. Kuwaiti Arabic is the release default.
     let mismatch=false, checked=false, thisSession;
     const warnMismatch=()=>setVoiceStatus('Unexpected greeting. Kuwaiti test stopped. Please report this call.',true);
     thisSession=await Conversation.startSession({
@@ -324,12 +324,13 @@ async function openBrowserCall(){
         if(source!=='ai'||checked||!message?.trim())return;
         checked=true;
         const greeting=message.normalize('NFKD').replace(/[\u0640\u064B-\u065F\s،.!…]/g,'');
-        if(!greeting.includes('حياكمبايكاردزمعاكمفهد')){
+        if(!greeting.includes('مشكورينعلىاتصالكمبايكاردزمعاكمفهد')){
           mismatch=true;
           if(thisSession && voiceSession===thisSession){thisSession.endSession().catch(()=>{});warnMismatch();}
         }
       }}:{}),
-      ...(payload.conversationToken?{conversationToken:payload.conversationToken}:{agentId:payload.agentId}),
+      conversationToken:payload.conversationToken,
+      ...(kuwaitiTest?{}:{overrides:{agent:{language:'en'}}}),
       connectionType:'webrtc',
       onConnect:()=>setVoiceStatus('Connected — you can speak to Fahad now.'),
       onAgentToolRequest:event=>typing?.start(event),
