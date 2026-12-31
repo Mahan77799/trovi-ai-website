@@ -1,7 +1,7 @@
 'use strict';
 const AGENT_ID='agent_7901m5zew3zkegbvze1mbd6zjvcm';
-// Keep both languages on the same published iCards tester release.
-const FAHAD_VERSION='agtvrsn_8301mb58804qfhpaexed2rcqewf5';
+// Follow the published tester branch for both languages, independently of phone routing.
+const FAHAD_TEST_BRANCH='agtbrch_8501mb63nm4afftbeg25gzx40ek6';
 module.exports=async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -10,10 +10,10 @@ module.exports=async function handler(req,res){
   if(body.accessCode!=='2027')return res.status(403).json({error:'Access code is required.'});
   const apiKey=process.env.ELEVENLABS_API_KEY;
   try{
-    // Pin browser calls to this version independently of default phone routing.
+    // Never select the branch from a request parameter or fall back to Main.
     const url=new URL('https://api.elevenlabs.io/v1/convai/conversation/token');
     url.searchParams.set('agent_id',AGENT_ID);
-    url.searchParams.set('version_id',FAHAD_VERSION);
+    url.searchParams.set('branch_id',FAHAD_TEST_BRANCH);
     const headers=apiKey?{'xi-api-key':apiKey}:{};
     const upstream=await fetch(url,{headers,signal:AbortSignal.timeout(12000)});
     if(!upstream.ok){
@@ -22,7 +22,7 @@ module.exports=async function handler(req,res){
     }
     const json=await upstream.json();
     if(typeof json.token!=='string' || !json.token) return res.status(502).json({error:'Could not initialize the conversation.'});
-    return res.status(200).json({conversationToken:json.token,versionId:FAHAD_VERSION});
+    return res.status(200).json({conversationToken:json.token,branchId:FAHAD_TEST_BRANCH});
   }catch(e){
     console.error('ElevenLabs connection error',e?.message||e);
     return res.status(502).json({error:'Unable to reach the conversation service.'});
